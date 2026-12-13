@@ -48,40 +48,44 @@ runs:
     - name: Convert application versions to JSON
       id: convert-versions
       shell: bash
+      env:
+        APPLICATION_VERSIONS: ${{ inputs.application-versions }}
       run: |
-        if [ -n "${{ inputs.application-versions }}" ]; then
+        if [ -n "$APPLICATION_VERSIONS" ]; then
           # Convert the multiline YAML string to JSON using yq
-          app_versions_json=$(echo "${{ inputs.application-versions }}" | yq -o=json -I=0 '.')
-          echo "app-versions-json=$app_versions_json" >> $GITHUB_OUTPUT
+          app_versions_json=$(printf '%s' "$APPLICATION_VERSIONS" | yq -o=json -I=0 '.')
+          echo "app-versions-json=$app_versions_json" >> "$GITHUB_OUTPUT"
         else
-          echo "app-versions-json=" >> $GITHUB_OUTPUT
+          echo "app-versions-json=" >> "$GITHUB_OUTPUT"
         fi
-        
+
     - name: Trigger Single Test Run
       id: run-tests
       shell: bash
+      env:
+        TRIGGER_URL: https://autonoma.app/api/test
+        TEST_ID: ${{ inputs.test-id }}
+        MAX_WAIT_MINUTES: ${{ inputs.max-wait-time }}
+        CLIENT_ID: ${{ inputs.client-id }}
+        CLIENT_SECRET: ${{ inputs.client-secret }}
+        APPLICATION_VERSIONS_JSON: ${{ steps.convert-versions.outputs.app-versions-json }}
+        RUN_ON_LATEST: ${{ inputs.run-on-latest }}
+        RUN_TYPE: test
       run: |
-        chmod +x ${{ github.action_path }}/../scripts/run-test.sh
-        ${{ github.action_path }}/../scripts/run-test.sh \
-          "https://autonoma.app/api/test" \
-          "${{ inputs.test-id }}" \
-          "${{ inputs.max-wait-time }}" \
-          "${{ inputs.client-id }}" \
-          "${{ inputs.client-secret }}" \
-          '${{ steps.convert-versions.outputs.app-versions-json }}' \
-          "${{ inputs.run-on-latest }}" \
-          "test"
-          
+        chmod +x "${{ github.action_path }}/../scripts/run-test.sh"
+        "${{ github.action_path }}/../scripts/run-test.sh"
+
     - name: Poll Test Status
       id: poll-status
       if: inputs.blocking == 'true'
       shell: bash
+      env:
+        STATUS_URL: https://autonoma.app/api/run
+        RUN_ID: ${{ steps.run-tests.outputs.run-id }}
+        MAX_WAIT_MINUTES: ${{ inputs.max-wait-time }}
+        CLIENT_ID: ${{ inputs.client-id }}
+        CLIENT_SECRET: ${{ inputs.client-secret }}
+        RUN_TYPE: test
       run: |
-        chmod +x ${{ github.action_path }}/../scripts/poll-status.sh
-        ${{ github.action_path }}/../scripts/poll-status.sh \
-          "https://autonoma.app/api/run" \
-          "${{ steps.run-tests.outputs.run-id }}" \
-          "${{ inputs.max-wait-time }}" \
-          "${{ inputs.client-id }}" \
-          "${{ inputs.client-secret }}" \
-          "test"
+        chmod +x "${{ github.action_path }}/../scripts/poll-status.sh"
+        "${{ github.action_path }}/../scripts/poll-status.sh"
